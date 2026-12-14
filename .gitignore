@@ -1,0 +1,6 @@
+build/
+*.xcodeproj
+staging/
+*.ipa
+build.log
+.DS_Store
