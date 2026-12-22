@@ -27,6 +27,12 @@ final class WebController: NSObject, ObservableObject {
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
+        // منع الزوم: viewport ثابت وخط الحقول لا يقل عن 16px مهما تغيّر الموقع.
+        content.addUserScript(WKUserScript(
+            source: Self.noZoomJS,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
 
         let config = WKWebViewConfiguration()
         config.userContentController = content
@@ -42,6 +48,12 @@ final class WebController: NSObject, ObservableObject {
         view.scrollView.backgroundColor = .clear
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.allowsBackForwardNavigationGestures = false
+        view.scrollView.delegate = self
+        view.scrollView.bouncesZoom = false
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardDidHide),
+            name: UIResponder.keyboardDidHideNotification, object: nil
+        )
 
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pullToRefresh(_:)), for: .valueChanged)
@@ -51,6 +63,28 @@ final class WebController: NSObject, ObservableObject {
         view.load(URLRequest(url: MadarConfig.baseURL))
         return view
     }
+
+    /// بعد إغلاق الكيبورد ترجع الشاشة لحجمها الطبيعي.
+    @objc private func keyboardDidHide() {
+        guard let scroll = webView?.scrollView, scroll.zoomScale != 1 else { return }
+        scroll.setZoomScale(1, animated: true)
+    }
+
+    static let noZoomJS = """
+    (function () {
+      var VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+      var head = document.head || document.documentElement;
+      var m = document.querySelector('meta[name="viewport"]');
+      if (!m) { m = document.createElement('meta'); m.name = 'viewport'; head.appendChild(m); }
+      if (m.content !== VIEWPORT) m.content = VIEWPORT;
+      if (!document.getElementById('madar-native-style')) {
+        var s = document.createElement('style');
+        s.id = 'madar-native-style';
+        s.textContent = 'input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:max(16px,1em)!important}';
+        head.appendChild(s);
+      }
+    })();
+    """
 
     func reload() {
         hasError = false
@@ -179,6 +213,14 @@ extension WebController: WKNavigationDelegate, WKUIDelegate {
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url { UIApplication.shared.open(url) }
         return nil
+    }
+}
+
+/// No pinch or focus zoom inside the app.
+extension WebController: UIScrollViewDelegate {
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
     }
 }
 

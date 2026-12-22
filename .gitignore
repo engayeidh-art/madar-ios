@@ -4,3 +4,6 @@ staging/
 *.ipa
 build.log
 .DS_Store
+.gradle/
+local.properties
+*.apk
